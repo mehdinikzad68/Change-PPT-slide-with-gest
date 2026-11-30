@@ -89,6 +89,7 @@ pip install -r requirements.txt
 ## 🖥️ How to Use
 
 1. **Open your presentation**: Start Microsoft PowerPoint and open the `.pptx` file you want to present. (The main controller attaches to the running PowerPoint instance — it never creates a hidden one.)
+   To check setup without starting the controller, run `python change_pptslide_with_gest.py --self-test`. It checks the OpenCV and MediaPipe imports, captures a frame from camera 0, and tries to attach to the running PowerPoint instance on Windows. Each check prints PASS or FAIL; any failure gives a nonzero exit code (including the COM check on non-Windows systems).
 2. **Launch the gesture controller**:
    - For the current controller (recommended):
      ```bash

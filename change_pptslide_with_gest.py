@@ -1,11 +1,65 @@
 import argparse
+import sys
+from importlib import import_module
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--telemetry", help="Path to a JSONL telemetry output file.")
+    parser.add_argument("--self-test", action="store_true", help="Check dependencies, webcam and PowerPoint, then exit.")
+    return parser.parse_args(argv)
+
+
+def run_self_test():
+    def check_camera():
+        import cv2
+
+        camera = cv2.VideoCapture(0)
+        try:
+            if not camera.isOpened() or not camera.read()[0]:
+                raise RuntimeError("Cannot capture a frame from camera 0")
+        finally:
+            camera.release()
+
+    def check_powerpoint():
+        if sys.platform != "win32":
+            raise RuntimeError("Windows is required")
+        import win32com.client
+
+        # Attach only; a diagnostic should not launch or quit PowerPoint.
+        win32com.client.GetActiveObject("PowerPoint.Application")
+
+    checks = (
+        ("OpenCV import", lambda: import_module("cv2")),
+        ("MediaPipe import", lambda: import_module("mediapipe")),
+        ("Camera 0", check_camera),
+        ("PowerPoint COM (running instance)", check_powerpoint),
+    )
+    exit_code = 0
+    for name, check in checks:
+        try:
+            check()
+        except Exception as exc:
+            print(f"FAIL: {name}: {exc}")
+            exit_code = 1
+        else:
+            print(f"PASS: {name}")
+    return exit_code
+
+
+# Diagnostics must work even if the controller's native or GUI imports fail.
+if __name__ == "__main__":
+    cli_args = parse_args()
+    if cli_args.self_test:
+        sys.exit(run_self_test())
+
+
 import cv2
 import logging
 import mediapipe as mp
 import os
 import psutil
 import queue
-import sys
 import threading
 import time
 from PIL import Image, ImageDraw
@@ -748,14 +802,7 @@ def create_image():
     return image
 
 
-def parse_args(argv=None):
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--telemetry", help="Path to a JSONL telemetry output file.")
-    return parser.parse_args(argv)
-
-
-def main(argv=None):
-    args = parse_args(argv)
+def run_controller(args):
     telemetry_writer = TelemetryWriter(args.telemetry) if args.telemetry else None
     if telemetry_writer:
         logger.info("Telemetry output enabled: %s", args.telemetry)
@@ -849,5 +896,12 @@ def main(argv=None):
     logger.info("Shutdown complete.")
 
 
+def main(argv=None):
+    args = parse_args(argv)
+    if args.self_test:
+        return run_self_test()
+    return run_controller(args)
+
+
 if __name__ == '__main__':
-    main()
+    run_controller(cli_args)
