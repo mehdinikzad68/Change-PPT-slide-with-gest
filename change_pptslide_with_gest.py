@@ -196,7 +196,13 @@ class ActionThread(threading.Thread):
     def _get_powerpoint_application(self):
         if not win32com_available:
             return None
-        return win32com.client.GetActiveObject("PowerPoint.Application")
+        try:
+            return win32com.client.GetActiveObject("PowerPoint.Application")
+        except Exception:
+            try:
+                return win32com.client.Dispatch("PowerPoint.Application")
+            except Exception:
+                return None
 
     def _get_active_presentation(self):
         powerpoint = self._get_powerpoint_application()
@@ -292,14 +298,21 @@ class ActionThread(threading.Thread):
                 slideshow_view = self._get_slideshow_view()
                 if slideshow_view:
                     t_com_start = time.monotonic()
-                    slideshow_view.Zoom = self.zoom.level
+                    try:
+                        slideshow_view.Zoom = self.zoom.level
+                    except (AttributeError, COM_ERROR):
+                        try:
+                            wscript = win32com.client.Dispatch("WScript.Shell")
+                            wscript.SendKeys("{+}" if zoom_command == "zoom_in" else "{-}")
+                        except Exception:
+                            pass
                     t_com_end = time.monotonic()
                     command = zoom_command
                     self.ui_queue.put({"type": "action", "msg": f"ZOOM {self.zoom.level}%"})
                     logger.info("Slide zoom: %s%%", self.zoom.level)
                 else:
                     logger.info("No slideshow window available for zoom command.")
-            except COM_ERROR as e:
+            except (COM_ERROR, AttributeError, Exception) as e:
                 error = str(e)
                 if t_com_start is not None:
                     t_com_end = time.monotonic()
@@ -485,7 +498,7 @@ class ActionThread(threading.Thread):
                                             logger.info("Starting slide show")
                                         else:
                                             logger.info("No active presentation available to start slideshow.")
-                                    except COM_ERROR as e:
+                                    except (COM_ERROR, AttributeError, Exception) as e:
                                         telemetry_error = str(e)
                                         if t_com_start is not None:
                                             t_com_end = time.monotonic()
@@ -516,7 +529,7 @@ class ActionThread(threading.Thread):
                                             else:
                                                 logger.info("No slideshow window available to end slideshow.")
                                                 self.slide_show_started = False
-                                        except COM_ERROR as e:
+                                        except (COM_ERROR, AttributeError, Exception) as e:
                                             telemetry_error = str(e)
                                             if t_com_start is not None:
                                                 t_com_end = time.monotonic()
@@ -543,7 +556,7 @@ class ActionThread(threading.Thread):
                                                 time.sleep(0.5)
                                         else:
                                             logger.info("No slideshow window available for next slide command.")
-                                    except COM_ERROR as e:
+                                    except (COM_ERROR, AttributeError, Exception) as e:
                                         telemetry_error = str(e)
                                         if t_com_start is not None:
                                             t_com_end = time.monotonic()
@@ -569,7 +582,7 @@ class ActionThread(threading.Thread):
                                                 time.sleep(0.5)
                                         else:
                                             logger.info("No slideshow window available for previous slide command.")
-                                    except COM_ERROR as e:
+                                    except (COM_ERROR, AttributeError, Exception) as e:
                                         telemetry_error = str(e)
                                         if t_com_start is not None:
                                             t_com_end = time.monotonic()
